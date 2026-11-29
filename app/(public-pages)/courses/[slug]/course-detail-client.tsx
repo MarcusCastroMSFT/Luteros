@@ -7,10 +7,9 @@ import { toast } from 'sonner';
 import { PageHeader } from '@/components/common/pageHeader';
 import { CourseInfo } from '@/components/courses/courseInfo';
 import { CpfDialog } from '@/components/courses/cpf-dialog';
-import { Star, Clock, BookOpen, Globe } from 'lucide-react';
+import { Clock, BookOpen, Globe } from 'lucide-react';
 import { type Course as CourseType } from '@/lib/courses';
-import { summarizeCourseContent } from '@/lib/course-content-summary';
-import { formatCourseItemCount } from '@/lib/course-labels';
+import { formatCourseCounts } from '@/lib/course-labels';
 import { formatLessonDuration, formatSectionDuration } from '@/lib/reading-time';
 import { showCheckoutInterstitial } from '@/lib/checkout-interstitial';
 import { CourseSection, Lesson } from '@/types/course';
@@ -230,7 +229,7 @@ export function CourseDetailClient({ course, lessons, slug }: CourseDetailClient
     originalPrice: course.originalPrice ?? undefined,
     sections: sections,
   }), [course, sections]);
-  const contentSummary = useMemo(() => summarizeCourseContent(lessons.filter(lesson => !lesson.isComingSoon)), [lessons]);
+  const courseCounts = formatCourseCounts(course.lessonsCount - course.articlesCount, course.articlesCount);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -258,7 +257,6 @@ export function CourseDetailClient({ course, lessons, slug }: CourseDetailClient
                 isEnrolled={isEnrolled}
                 isPaymentPending={isPaymentPending}
                 staffAccess={staffAccess}
-                contentSummary={contentSummary}
               />
               <CpfDialog
                 open={showCpfDialog}
@@ -274,17 +272,12 @@ export function CourseDetailClient({ course, lessons, slug }: CourseDetailClient
             {/* Course Meta Info */}
             <div className="flex flex-wrap items-center gap-6 text-gray-600 mb-8">
               <div className="flex items-center gap-2">
-                <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                <span className="font-medium text-gray-900">{course.rating}</span>
-                <span>({course.reviewsCount} avaliações)</span>
-              </div>
-              <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4" style={{ color: 'var(--cta-highlight)' }} />
                 <span>{course.duration}</span>
               </div>
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4" style={{ color: 'var(--cta-highlight)' }} />
-                <span>{formatCourseItemCount(lessons)}</span>
+                <span>{courseCounts}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Globe className="w-4 h-4" style={{ color: 'var(--cta-highlight)' }} />
@@ -312,7 +305,7 @@ export function CourseDetailClient({ course, lessons, slug }: CourseDetailClient
                   Conteúdo do Curso
                 </h2>
                 <p className="text-gray-600 mb-6">
-                  {sections.length} seções • {formatCourseItemCount(lessons)} • {course.duration}
+                  {sections.length} {sections.length === 1 ? 'seção' : 'seções'} • {courseCounts} • {course.duration}
                 </p>
                 <CourseContent 
                   sections={sections} 

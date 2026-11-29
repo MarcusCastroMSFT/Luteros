@@ -1,7 +1,7 @@
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Star, Clock, BookOpen, ArrowRight } from 'lucide-react';
+import { Clock, BookOpen, ArrowRight } from 'lucide-react';
 import { type CourseCardProps } from '@/types/course';
 import { formatCourseCounts } from '@/lib/course-labels';
 import { COURSE_PLACEHOLDER_IMAGE } from '@/lib/course-image';
@@ -37,11 +37,6 @@ export function CourseCard({ course, showInstructor = true, priority = false }: 
           <div className="flex items-center gap-1">
             <Clock className="w-4 h-4" />
             <span>{course.duration}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-            <span className="font-medium text-gray-900">{course.rating}</span>
-            <span>({course.reviewsCount} {course.reviewsCount === 1 ? 'avaliação' : 'avaliações'})</span>
           </div>
         </div>
 

@@ -5,6 +5,7 @@ import {
   formatLessonDuration,
   formatReadingTime,
   formatSectionDuration,
+  formatTotalDuration,
   resolveLessonDuration,
 } from './reading-time';
 
@@ -61,4 +62,11 @@ test('section duration is minutes when it only has articles, mm:ss otherwise', (
   assert.equal(formatSectionDuration([{ type: 'video', duration: 600 }, { type: 'article', duration: 61 }]), '11:01');
   assert.equal(formatSectionDuration([{ type: 'article', duration: 0 }]), '');
   assert.equal(formatSectionDuration([]), '0:00');
+});
+
+test('formats a course total duration in hours and minutes', () => {
+  assert.equal(formatTotalDuration(42 * 60 + 42), '43min');
+  assert.equal(formatTotalDuration(2 * 3600), '2h');
+  assert.equal(formatTotalDuration(2 * 3600 + 15 * 60 + 20), '2h 15min');
+  assert.equal(formatTotalDuration(10), '1min');
 });

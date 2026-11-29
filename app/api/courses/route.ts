@@ -1,7 +1,7 @@
 ﻿import { NextRequest, NextResponse, connection } from 'next/server'
 import { revalidatePath, revalidateTag } from '@/lib/cache'
 import { requireAdminOrInstructor } from '@/lib/auth-helpers'
-import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
+import { asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
@@ -90,10 +90,7 @@ export async function GET(request: NextRequest) {
       ? await db
           .select({ courseId: lessons.courseId, count: sql<number>`count(*)::int` })
           .from(lessons)
-          .where(and(
-            inArray(lessons.courseId, courseIds),
-            or(eq(lessons.isPublished, true), eq(lessons.isComingSoon, true)),
-          ))
+          .where(inArray(lessons.courseId, courseIds))
           .groupBy(lessons.courseId)
       : []
     const lessonCountMap = new Map(lessonCounts.map((c) => [c.courseId, c.count]))

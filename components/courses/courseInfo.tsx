@@ -5,17 +5,12 @@ import Image from 'next/image';
 import { Card, CardContent } from '@/components/ui/card';
 import { 
   Play, 
-  FileText, 
-  CirclePlay,
-  Headphones,
-  ListTree,
   Facebook, 
   Linkedin, 
   Link
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Course } from '@/types/course';
-import { type CourseContentSummaryItem } from '@/lib/course-content-summary';
 import { resolveVideoPosters } from '@/lib/video';
 import { COURSE_PLACEHOLDER_IMAGE } from '@/lib/course-image';
 import { PreviewDialog } from './previewDialog';
@@ -57,17 +52,9 @@ interface CourseInfoProps {
   isPaymentPending?: boolean;
   /** Admins (every course) and instructors (their own) enter without paying. */
   staffAccess?: 'ADMIN' | 'INSTRUCTOR' | null;
-  contentSummary: CourseContentSummaryItem[];
 }
 
-const contentSummaryIcons = {
-  video: CirclePlay,
-  article: FileText,
-  audio: Headphones,
-  section: ListTree,
-};
-
-export function CourseInfo({ course, onEnroll, isEnrolling = false, isEnrolled = false, isPaymentPending = false, staffAccess = null, contentSummary }: CourseInfoProps) {
+export function CourseInfo({ course, onEnroll, isEnrolling = false, isEnrolled = false, isPaymentPending = false, staffAccess = null }: CourseInfoProps) {
   const [showVideo, setShowVideo] = useState(false);
   // The card leads with the course thumbnail (same image as the catalog); the video frame is only a fallback.
   const videoPosters = [...new Set([
@@ -220,26 +207,6 @@ export function CourseInfo({ course, onEnroll, isEnrolling = false, isEnrolled =
               Aguardando a confirmação do pagamento. O acesso é liberado automaticamente assim que for aprovado.
             </p>
           )}
-        </div>
-
-        {/* Course Includes Section */}
-        <div className="px-6 mb-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            Este curso inclui:
-          </h3>
-
-          <div className="space-y-3">
-            {contentSummary.map((item) => {
-              const Icon = contentSummaryIcons[item.type];
-
-              return (
-                <div key={item.type} className="flex items-center gap-3 text-gray-600">
-                  <Icon className="w-5 h-5 flex-shrink-0" />
-                  <span className="text-sm">{item.label}</span>
-                </div>
-              );
-            })}
-          </div>
         </div>
 
         {/* Share Section */}

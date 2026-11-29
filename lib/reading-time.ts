@@ -42,6 +42,15 @@ export function formatLessonDuration(type: DurationLesson['type'], seconds: numb
   return formatClock(seconds);
 }
 
+export function formatTotalDuration(seconds: number): string {
+  const totalMinutes = Math.round(seconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${Math.max(1, minutes)}min`;
+  if (minutes === 0) return `${hours}h`;
+  return `${hours}h ${minutes}min`;
+}
+
 export function formatSectionDuration(
   items: ReadonlyArray<Pick<DurationLesson, 'type' | 'duration'>>
 ): string {

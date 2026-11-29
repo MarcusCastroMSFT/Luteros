@@ -5,7 +5,7 @@ import { db } from '@/lib/db'
 import { courses, enrollments, lessons, users } from '@/lib/db/schema'
 import { hasPaidAccess } from '@/lib/payment-status'
 import { sanitizeArticleContent } from '@/lib/article-content.server'
-import { resolveLessonDuration } from '@/lib/reading-time'
+import { formatTotalDuration, resolveLessonDuration } from '@/lib/reading-time'
 import { resolveCourseImage } from '@/lib/course-image'
 import { hideComingSoonContent } from '@/lib/lesson-visibility'
 import {
@@ -78,6 +78,38 @@ function formatDuration(minutes: number | null): string {
   return `${hours}h ${mins}min`
 }
 
+type CourseLessonStats = { lessonsCount: number; articlesCount: number; totalSeconds: number }
+
+// Totals count every lesson in the course, including hidden and coming-soon ones,
+// so the catalog reflects the full program even before every lesson is released.
+async function getCourseLessonStats(courseIds: string[]): Promise<Map<string, CourseLessonStats>> {
+  const stats = new Map<string, CourseLessonStats>()
+  if (courseIds.length === 0) return stats
+
+  const rows = await db
+    .select({
+      courseId: lessons.courseId,
+      type: lessons.type,
+      duration: lessons.duration,
+      content: sql<string | null>`case when ${lessons.type} = 'article' then ${lessons.content} end`,
+    })
+    .from(lessons)
+    .where(inArray(lessons.courseId, courseIds))
+
+  for (const row of rows) {
+    const current = stats.get(row.courseId) ?? { lessonsCount: 0, articlesCount: 0, totalSeconds: 0 }
+    current.lessonsCount += 1
+    if (row.type === 'article') current.articlesCount += 1
+    current.totalSeconds += resolveLessonDuration(row)
+    stats.set(row.courseId, current)
+  }
+  return stats
+}
+
+function withLessonStats<T extends { id: string }>(course: T, stats: Map<string, CourseLessonStats>) {
+  return { ...course, ...(stats.get(course.id) ?? { lessonsCount: 0, articlesCount: 0, totalSeconds: 0 }) }
+}
+
 // Format date in Portuguese
 function formatDate(date: Date): string {
   return new Intl.DateTimeFormat('pt-BR', {
@@ -88,7 +120,7 @@ function formatDate(date: Date): string {
 }
 
 // Transform DB course row to frontend Course type
-function transformCourse(course: { id: string; slug: string; title: string; description: string; shortDescription: string | null; level: string; category: string; language: string; duration: number | null; thumbnail: string | null; coverImage: string | null; previewVideo: string | null; price: string | null; discountPrice: string | null; isFree: boolean; isPublished: boolean; publishedAt: Date | null; enrollmentCount: number; averageRating: string | null; reviewCount: number; createdAt: Date; updatedAt: Date; instructorId: string; instructorName: string | null; instructorDisplayName: string | null; instructorAvatar: string | null; instructorBio: string | null; lessonsCount: number; articlesCount?: number }, assignedProfiles: CourseInstructorProfile[] = [], courseCounts: Map<string, number> = new Map()): Course {
+function transformCourse(course: { id: string; slug: string; title: string; description: string; shortDescription: string | null; level: string; category: string; language: string; duration: number | null; thumbnail: string | null; coverImage: string | null; previewVideo: string | null; price: string | null; discountPrice: string | null; isFree: boolean; isPublished: boolean; publishedAt: Date | null; enrollmentCount: number; averageRating: string | null; reviewCount: number; createdAt: Date; updatedAt: Date; instructorId: string; instructorName: string | null; instructorDisplayName: string | null; instructorAvatar: string | null; instructorBio: string | null; lessonsCount: number; articlesCount?: number; totalSeconds?: number }, assignedProfiles: CourseInstructorProfile[] = [], courseCounts: Map<string, number> = new Map()): Course {
   const price = course.price ? parseFloat(course.price.toString()) : 0
   const discountPrice = course.discountPrice ? parseFloat(course.discountPrice.toString()) : null
   const rating = course.averageRating ? parseFloat(course.averageRating.toString()) : 0
@@ -141,7 +173,7 @@ function transformCourse(course: { id: string; slug: string; title: string; desc
     lessonsCount: course.lessonsCount,
     articlesCount: course.articlesCount ?? 0,
     sectionsCount: 0,
-    duration: formatDuration(course.duration),
+    duration: course.totalSeconds ? formatTotalDuration(course.totalSeconds) : formatDuration(course.duration),
     rating,
     reviewsCount: course.reviewCount,
     studentsCount: course.enrollmentCount,
@@ -185,21 +217,10 @@ async function fetchCourses(page: number, limit: number, category?: string) {
 
   // Batch lesson counts for all courses on this page in one query (avoids correlated subquery per row)
   const courseIds = rows.map((r) => r.id)
-  const [lessonCounts, instructorProfiles] = await Promise.all([
-    courseIds.length > 0
-      ? db
-          .select({ courseId: lessons.courseId, count: sql<number>`count(*)::int`, articles: sql<number>`(count(*) filter (where ${lessons.type} = 'article'))::int` })
-          .from(lessons)
-          .where(and(
-            inArray(lessons.courseId, courseIds),
-            or(eq(lessons.isPublished, true), eq(lessons.isComingSoon, true)),
-          ))
-          .groupBy(lessons.courseId)
-      : [],
+  const [lessonStats, instructorProfiles] = await Promise.all([
+    getCourseLessonStats(courseIds),
     getCourseInstructorProfiles(courseIds),
   ])
-  const lessonCountMap = new Map(lessonCounts.map((c) => [c.courseId, c.count]))
-  const articleCountMap = new Map(lessonCounts.map((c) => [c.courseId, c.articles]))
   const instructorsByCourse = new Map<string, CourseInstructorProfile[]>()
   for (const profile of instructorProfiles) {
     const profiles = instructorsByCourse.get(profile.courseId) || []
@@ -212,7 +233,7 @@ async function fetchCourses(page: number, limit: number, category?: string) {
   ])
 
   const transformedCourses = rows.map((r) => transformCourse(
-    { ...r, lessonsCount: lessonCountMap.get(r.id) ?? 0, articlesCount: articleCountMap.get(r.id) ?? 0 },
+    withLessonStats(r, lessonStats),
     instructorsByCourse.get(r.id),
     instructorCourseCounts,
   ))
@@ -273,20 +294,9 @@ async function fetchCourseBySlug(slug: string) {
     }
   })
 
-  // Batch lesson counts for related courses; main course's count is courseLessons.length
+  // Lesson totals include hidden lessons; the public lesson list above does not.
   const relatedIds = related.map((r) => r.id)
-  const relatedLessonCounts = relatedIds.length > 0
-    ? await db
-        .select({ courseId: lessons.courseId, count: sql<number>`count(*)::int`, articles: sql<number>`(count(*) filter (where ${lessons.type} = 'article'))::int` })
-        .from(lessons)
-        .where(and(
-          inArray(lessons.courseId, relatedIds),
-          or(eq(lessons.isPublished, true), eq(lessons.isComingSoon, true)),
-        ))
-        .groupBy(lessons.courseId)
-    : []
-  const relatedLessonCountMap = new Map(relatedLessonCounts.map((c) => [c.courseId, c.count]))
-  const relatedArticleCountMap = new Map(relatedLessonCounts.map((c) => [c.courseId, c.articles]))
+  const lessonStats = await getCourseLessonStats([course.id, ...relatedIds])
   const allCourseIds = [course.id, ...relatedIds]
   const instructorProfiles = await getCourseInstructorProfiles(allCourseIds)
   const instructorsByCourse = new Map<string, CourseInstructorProfile[]>()
@@ -303,13 +313,13 @@ async function fetchCourseBySlug(slug: string) {
 
   return {
     course: transformCourse(
-      { ...course, lessonsCount: courseLessons.length, articlesCount: courseLessons.filter((l) => l.type === 'article').length },
+      withLessonStats(course, lessonStats),
       instructorsByCourse.get(course.id),
       instructorCourseCounts,
     ),
     lessons: safeLessons,
     relatedCourses: related.map((r) => transformCourse(
-      { ...r, lessonsCount: relatedLessonCountMap.get(r.id) ?? 0, articlesCount: relatedArticleCountMap.get(r.id) ?? 0 },
+      withLessonStats(r, lessonStats),
       instructorsByCourse.get(r.id),
       instructorCourseCounts,
     )),
